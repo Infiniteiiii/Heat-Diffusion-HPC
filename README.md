@@ -27,7 +27,9 @@ The reference solver uses the Python standard library. The demo runs a one-secon
 
 ### Interactive Thermal Lab (local prototype)
 
-Run the web interface from the repository root:
+On Windows, double-click `start-lab.cmd` or run `.\start-lab.cmd` from PowerShell in the repository root. The launcher uses the project virtual environment first, then the per-user Python installation, then Python on PATH. Keep the window open while using the website. Press Ctrl+C to stop the server.
+
+With a working `python` command, you can also start the server directly.
 
 ```sh
 python -m heat_diffusion.web --port 8769
@@ -37,6 +39,17 @@ Open `http://127.0.0.1:8769/`. The dashboard provides configurable plate and hea
 
 The public portfolio version will include measured model accuracy, reference-versus-ML comparison, CPU/GPU benchmarks and a verified design optimization example.
 
-## Status
+In **3D surface**, drag horizontally to orbit and vertically to tilt. Touch and arrow keys work too. Use **Reset view** or Home to return to the initial camera. Camera changes preserve the simulation and current frame.
 
-The reference solver, parameterized heat-source configurations and local visualization prototype are implemented. Ten tests pass and the NumPy agreement test is available but was skipped in the initial environment. Browser visual verification, ML training and performance benchmarking are tracked in [ROADMAP.md](ROADMAP.md), which records acceptance criteria and ongoing progress.
+## Peak temperature regression pilot
+
+With NumPy installed, run `python -m heat_diffusion.pilot` to regenerate the CSV, model weights and metrics in `data/generated/pilot/`. Tested with Python 3.12 and NumPy 2.3.5. Seed 42 generates 300 single-source configurations on a 100 by 80 mm plate, with 25 °C fixed edges, a 31 by 31 grid and four snapshots per configuration over six seconds. Material, source power, footprint, placement and plate thickness vary.
+
+The model uses a no-conduction heating estimate, dimensionless diffusion time, source size and edge distance. All snapshots of each configuration stay together. Scaling uses 210 training cases, 45 validation cases select the ridge penalty and 45 test cases measure error on 180 snapshots.
+
+| Model | Test MAE (K) | RMSE (K) | 95th percentile absolute error (K) | Worst absolute error (K) |
+| --- | ---: | ---: | ---: | ---: |
+| Training mean | 4.036 | 6.087 | 9.689 | 34.837 |
+| Ridge | 0.090 | 0.129 | 0.263 | 0.651 |
+
+These errors quantify agreement with the simulated peak temperature rise within the sampled domain. Physical measurement accuracy, generalization to other plate sizes and prediction speed remain open questions. See [ROADMAP.md](ROADMAP.md) for remaining milestones.

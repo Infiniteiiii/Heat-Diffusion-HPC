@@ -22,7 +22,14 @@ function readConfig() {
   return Object.fromEntries([...new FormData(form)].map(([key,value]) => [key, key === "material" ? value : Number(value)]));
 }
 
+function fillTrack(slider) {
+  const span = slider.max - slider.min;
+  const percent = span ? 100 * (slider.value - slider.min) / span : 0;
+  slider.style.setProperty("--fill", percent + "%");
+}
+
 function updateSliders() {
+  form.querySelectorAll('input[type="range"]').forEach(fillTrack);
   const c = readConfig();
   write("power-value", `${c.power} W`);
   for (const key of ["sourceX", "sourceY", "sourceSize"]) write(`${key}-value`, `${Math.round(c[key]*100)}%`);
@@ -57,35 +64,106 @@ function plotMap(frame) {
   }
 }
 
-function plotSurface(frame) {
-  const ctx = thermal.getContext("2d"), {rows,columns,scaleMin,scaleMax} = state.result;
-  ctx.clearRect(0,0,thermal.width,thermal.height);
-  state.bounds = null;
-  const c = state.config;
-  const range = Math.max(scaleMax-scaleMin, 1e-9), aspect=c.width/c.height;
-  const horizontal = Math.min(390/Math.max(aspect,1),390), depth = horizontal * 0.42;
-  function project(x,y,value) {
-    const u=(x/(columns-1)-0.5)*horizontal*aspect;
-    const v=(y/(rows-1)-0.5)*horizontal;
-    return [450+u-v, 330+(u+v)*depth/horizontal-(value-scaleMin)/range*225];
+const camera = { yaw: Math.PI / 4, pitch: 0.52 };
+let drag = null;
+let redraw = null;
+
+function rotate(yaw, pitch) {
+  camera.yaw = yaw;
+  camera.pitch = Math.max(0.12, Math.min(1.52, pitch));
+  if (redraw !== null) return;
+  redraw = requestAnimationFrame(() => {
+    redraw = null;
+    if (state.view === "surface" && state.result) {
+      plotSurface(state.result.frames[state.frame]);
+    }
+  });
+}
+
+function resetCamera() {
+  rotate(Math.PI / 4, 0.52);
+}
+
+thermal.addEventListener("pointerdown", event => {
+  if (state.view !== "surface" || drag || event.button !== 0) return;
+  thermal.setPointerCapture(event.pointerId);
+  drag = { id: event.pointerId, x: event.clientX, y: event.clientY, ...camera };
+  thermal.classList.add("dragging");
+});
+
+thermal.addEventListener("pointermove", event => {
+  if (drag?.id !== event.pointerId) return;
+  const dx = (event.clientX - drag.x) / thermal.clientWidth;
+  const dy = (event.clientY - drag.y) / thermal.clientHeight;
+  rotate(drag.yaw + dx * Math.PI * 2, drag.pitch + dy * 2);
+});
+
+thermal.addEventListener("lostpointercapture", event => {
+  if (drag?.id === event.pointerId) {
+    drag = null;
+    thermal.classList.remove("dragging");
   }
-  const corners = [[0,0],[columns-1,0],[columns-1,rows-1],[0,rows-1]];
-  ctx.beginPath(); corners.forEach(([x,y],i)=>{const p=project(x,y,scaleMin);i?ctx.lineTo(...p):ctx.moveTo(...p);}); ctx.closePath();
-  ctx.fillStyle="#152740"; ctx.fill(); ctx.strokeStyle="#56708e"; ctx.stroke();
-  // Painter's order: diagonal rows put the nearer faces over the farther ones.
-  for (let diagonal=0;diagonal<rows+columns-3;diagonal++) {
-    for (let y=0;y<rows-1;y++) {
-      const x=diagonal-y;
-      if(x<0||x>=columns-1) continue;
-      const nodes=[[x,y],[x+1,y],[x+1,y+1],[x,y+1]];
-      const values=nodes.map(([i,j])=>frame.field[j*columns+i]);
-      ctx.beginPath();nodes.forEach(([i,j],k)=>{const p=project(i,j,values[k]);k?ctx.lineTo(...p):ctx.moveTo(...p);});ctx.closePath();
-      ctx.fillStyle=rgb(values.reduce((a,b)=>a+b,0)/4);ctx.fill();ctx.strokeStyle="rgba(8,15,30,.22)";ctx.lineWidth=.6;ctx.stroke();
+});
+
+thermal.addEventListener("keydown", event => {
+  if (state.view !== "surface") return;
+  const keys = { ArrowLeft: [-1,0], ArrowRight: [1,0], ArrowUp: [0,1], ArrowDown: [0,-1] };
+  if (event.key === "Home") resetCamera();
+  else if (keys[event.key]) {
+    const [x,y] = keys[event.key];
+    rotate(camera.yaw + x * 0.12, camera.pitch + y * 0.08);
+  } else return;
+  event.preventDefault();
+});
+
+$("reset-view").addEventListener("click", resetCamera);
+
+function plotSurface(frame) {
+  const ctx = thermal.getContext("2d");
+  const { rows, columns, scaleMin, scaleMax } = state.result;
+  const { width, height } = state.config;
+  const cos = Math.cos(camera.yaw), sin = Math.sin(camera.yaw);
+  const tilt = Math.sin(camera.pitch), lift = Math.cos(camera.pitch);
+  const range = Math.max(scaleMax - scaleMin, 1e-9);
+  const diagonal = Math.hypot(width, height);
+  const scale = Math.min(775 / diagonal, 425 / (diagonal * (tilt + 0.48 * lift)));
+  const amplitude = diagonal * scale * 0.48 * lift;
+  ctx.clearRect(0, 0, thermal.width, thermal.height);
+  state.bounds = null;
+
+  const points = frame.field.map((temperature, index) => {
+    const x = (index % columns / (columns - 1) - 0.5) * width * scale;
+    const y = (Math.floor(index / columns) / (rows - 1) - 0.5) * height * scale;
+    const depth = x * sin + y * cos;
+    return [450 + x * cos - y * sin,
+            250 + depth * tilt + amplitude * (0.5 - (temperature - scaleMin) / range)];
+  });
+
+  // Walk each axis from the far edge towards the viewer in every quadrant.
+  for (let row = 0; row < rows - 1; row++) {
+    const y = cos >= 0 ? row : rows - 2 - row;
+    for (let col = 0; col < columns - 1; col++) {
+      const x = sin >= 0 ? col : columns - 2 - col;
+      const i = y * columns + x;
+      const j = i + columns;
+      const field = frame.field;
+      ctx.beginPath();
+      ctx.moveTo(...points[i]);
+      ctx.lineTo(...points[i+1]);
+      ctx.lineTo(...points[j+1]);
+      ctx.lineTo(...points[j]);
+      ctx.closePath();
+      ctx.fillStyle = rgb((field[i] + field[i+1] + field[j] + field[j+1]) / 4);
+      ctx.fill();
+      ctx.strokeStyle = "rgba(9,17,34,.28)";
+      ctx.lineWidth = 0.7;
+      ctx.stroke();
     }
   }
-  const base=project(0,0,scaleMin), top=project(0,0,scaleMax);
-  ctx.strokeStyle="#9eb2ce";ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(base[0]-12,base[1]);ctx.lineTo(top[0]-12,top[1]);ctx.stroke();
-  ctx.font="14px Segoe UI";ctx.fillStyle="#b8c9df";ctx.textAlign="right";ctx.fillText(`${decimal(scaleMax,1)} °C`,top[0]-17,top[1]);ctx.fillText(`${decimal(scaleMin,1)} °C`,base[0]-17,base[1]);
+  ctx.font = "15px Segoe UI";
+  ctx.fillStyle = "#b8c9df";
+  const angle = (Math.round(camera.yaw * 180 / Math.PI) % 360 + 360) % 360;
+  ctx.fillText("Orbit " + angle + "\u00b0   Tilt " + Math.round(camera.pitch * 180 / Math.PI) + "\u00b0", 14, 24);
 }
 
 function plotHistory() {
@@ -107,7 +185,7 @@ function render() {
   const r=state.result,c=state.config,frame=r.frames[state.frame];
   write("peak",`${decimal(frame.peak,1)} °C`);write("mean",`${decimal(frame.mean,1)} °C`);
   write("elapsed",`${decimal(frame.time)} s`);write("runtime",`${decimal(r.solverSeconds*1000,0)} ms`);
-  write("timeline-time",`${decimal(frame.time)} s`);$("timeline").value=state.frame;
+  write("timeline-time",`${decimal(frame.time)} s`);$("timeline").value=state.frame;fillTrack($("timeline"));
   write("scale-max",decimal(r.scaleMax,1));write("scale-min",decimal(r.scaleMin,1));
   write("geometry",`${r.columns} × ${r.rows} nodes · ${c.width} × ${c.height} mm`);
   if(state.probe){const p=state.probe;write("probe",`Probe (${decimal(p.x*c.width/(r.columns-1),1)}, ${decimal(p.y*c.height/(r.rows-1),1)} mm): ${decimal(frame.field[p.y*r.columns+p.x],2)} °C`);}else write("probe","Probe —");
@@ -139,7 +217,21 @@ async function run(event){
   finally{button.disabled=false;button.innerHTML="Run simulation <span>→</span>";}
 }
 
-function setView(view){state.view=view;for(const mode of ["map","surface"]){const b=$(`view-${mode}`);b.classList.toggle("selected",mode===view);b.setAttribute("aria-pressed",String(mode===view));}render();}
+function setView(view) {
+  state.view = view;
+  const surface = view === "surface";
+  thermal.classList.toggle("orbit", surface);
+  thermal.tabIndex = surface ? 0 : -1;
+  $("reset-view").hidden = !surface;
+  write("view-hint", surface ? "Drag or use arrow keys to rotate. Home resets the view."
+                             : "Click the map to set a temperature probe.");
+  for (const mode of ["map", "surface"]) {
+    const button = $("view-" + mode);
+    button.classList.toggle("selected", mode === view);
+    button.setAttribute("aria-pressed", String(mode === view));
+  }
+  render();
+}
 thermal.addEventListener("click",event=>{
   if(!state.bounds||!state.result)return;
   const rect=thermal.getBoundingClientRect(),b=state.bounds;

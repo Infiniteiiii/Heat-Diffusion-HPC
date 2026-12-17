@@ -4,6 +4,8 @@
 
 Build a reproducible scientific ML project for predicting transient thermal response of a thin plate with localized electronic heat sources. A verified finite-difference solver supplies simulation data; an ML surrogate predicts temperature rise, and a CPU/GPU study establishes the cost of generating that data. The primary portfolio result is a measured error-versus-latency comparison for unseen thermal configurations.
 
+Build an interactive portfolio website, Thermal Lab, from the same simulation and inference pipeline. Visitors should be able to vary physical inputs, inspect the resulting temperature field over time, and compare measured ML and solver performance. The website is a first-class delivery goal alongside the research and engineering code.
+
 ### Target application and scope
 
 - Model a rectangular, homogeneous thin plate with through-thickness temperature assumed uniform, constant material properties, in-plane conduction, fixed edge temperatures, and prescribed internal heating. Start with a single rectangular source; add explicit convection only after the conduction baseline is verified.
@@ -29,13 +31,24 @@ For parameterized electronics heating, rasterize the source by area overlap with
 | --- | --- | --- | --- |
 | M0 | Establish scope and repo | README, this roadmap, reproducible run instructions for implemented features | Complete |
 | M1 | Reference CPU solver | Hand-checked 1D step; 2D fixed-boundary diffusion with source-rate grid; tests for symmetry, uniform field, known mode, stability, and exact physical end time | Complete |
-| M2 | Thermal configurations and NumPy solver | Typed physical configuration, localized source power mapping, deterministic inputs, field/peak outputs, grid-convergence study and reference agreement within stated tolerances; plots of transient heating | Pending |
+| M2 | Thermal configurations and NumPy solver | Typed physical configuration, localized source power mapping, deterministic inputs, field/peak outputs, grid-convergence study and reference agreement within stated tolerances; plots of transient heating | In progress (physical model, snapshots, convergence check and optional NumPy implementation complete; NumPy agreement pending) |
+| W1 | Interactive thermal explorer | Browser controls for material, dimensions, source geometry/power, temperature, time and grid; solver-backed 2D heat map, 3D surface, playback, point probe, history chart and numerical details; browser interaction verification | Implemented locally; browser verification pending |
 | M3 | Dataset and baseline ML | Reproducible configuration-level sampling and split manifest; train-only preprocessing; constant, linear/ridge and tree-based regressors evaluated on held-out source/material/cooling/time combinations | Pending |
 | M4 | Neural surrogate | Train and compare a small MLP against M3 baselines; if warranted, train a spatial-field surrogate; report MAE, RMSE, worst-case and percentile errors, and per-case inference latency | Pending |
 | M5 | HPC benchmarks | Benchmark NumPy, optional compiled CPU kernels, multiprocessing for independent scenarios, and GPU computation if a compatible CUDA runtime is available; verify outputs and publish measured scaling curves | Pending |
-| M6 | Portfolio release | End-to-end CLI or lightweight interactive demo, example configurations, benchmark tables, representative thermal maps, reproducible model artifacts or training instructions, results and limitations in README | Pending |
+| W2 | ML and performance explorer | Side-by-side reference and surrogate predictions, error plots, held-out results, accuracy/runtime comparison and measured CPU/GPU scaling; expose model/domain limits | Pending |
+| M6 | Portfolio release | Responsive public demo with example configurations, validated results, reproducible model artifacts or training instructions, bounded workloads and deployment instructions; link from GitHub | Pending |
 
 Prioritize M2–M4 before expanding beyond the single-source plate. M5 can proceed incrementally as soon as an optimized solver exists. Any GPU claim must be supported by an actual run.
+
+## Interactive website goals
+
+- Communicate the physical model through an engineering-style dashboard, with a high-resolution, fixed-color-scale temperature map, a 3D surface derived from temperature values, an animated timeline, and clickable point probes. Show units, source footprint, plate dimensions, duration, and model assumptions. Keep values and scales consistent across views.
+- Provide controls for material and physical properties, plate size/thickness, source position, footprint, power, edge cooling temperature, time and resolution. Begin with the three illustrative material presets; add editable properties and multiple-source or convective cases after validation.
+- Connect the local website to the actual Python solver over a JSON API, preserving a single physics implementation. Keep workloads bounded for responsiveness. Use Canvas rendering for exact numerical graphics; improve interactive surface navigation, accessible plotting, downloads and layout as the UI evolves.
+- After ML training, add a comparison view with reference and predicted temperatures, actual error, inference time and solver time. If a field model is trained, plot simulation, prediction and residual fields with matching temperature scales; otherwise clearly present scalar peak predictions. Include held-out evaluation plots and model domain information.
+- Add a benchmark view displaying actual results for CPU, parallel CPU and GPU where available, and allow a thermal-design search with numerical verification of the chosen configuration.
+- For the public release, decide hosting based on backend needs. Deploy the Python API with request-size, compute and concurrency limits, or use a validated browser-side inference model and precomputed reference results where appropriate. A local demo does not require a hosting account.
 
 ## Dataset and ML methodology
 
@@ -64,4 +77,5 @@ Prioritize M2–M4 before expanding beyond the single-source plate. M5 can proce
 - Initial repository: README and project idea.
 - M0/M1: implemented `step_line`, `simulate_plate`, and a runnable cooling demo. All six tests passed on Python 3.14.6 using `python -m unittest discover -s tests -v`. The 11 by 11 demonstration cooled from 100.00 °C to 27.81 °C in four 0.25 s steps. This is an illustrative initial condition, not a measured device temperature.
 - Environment: Python 3.14.6 was available through its installed executable; the Windows Store alias did not launch in the development session. NumPy, scikit-learn, PyTorch and Matplotlib were not installed in that interpreter at the initial check. Use a repo-local virtual environment and verify supported package/interpreter versions for subsequent milestones.
-- Next: implement physical plate/source configuration and a matching NumPy backend (M2), then generate a pilot dataset and train the first regression baselines (M3).
+- M2/W1: added typed material/plate/source parameters, area-overlap power mapping, optional NumPy stepping, frame snapshots and a local Thermal Lab web UI. The reference solver passed ten tests including source conservation, continuous sine-mode refinement, frame timing and API payload validation. The NumPy equivalence test was skipped because the environment could not install NumPy. JavaScript syntax validation passed. Browser preview attempts failed to connect to the local server from the browser surface.
+- Next: verify the browser experience and NumPy agreement on a compatible environment, then generate a reproducible pilot dataset and train the first regression baselines (M3). Develop the website's ML comparison view against those actual results.

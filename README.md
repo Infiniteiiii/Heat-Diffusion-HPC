@@ -25,8 +25,18 @@ The reference solver uses the Python standard library. The demo runs a one-secon
 
 ## Planned demo
 
-An animation of the plate cooling, a table comparing solver runtimes, and a short write-up showing where each optimization helped.
+### Interactive Thermal Lab (local prototype)
+
+Run the web interface from the repository root:
+
+```sh
+python -m heat_diffusion.web --port 8769
+```
+
+Open `http://127.0.0.1:8769/`. The dashboard provides configurable plate and heat-source parameters, a solver-backed thermal map and 3D temperature surface, time playback, point probes, temperature history and live solver timings. The reference backend works with the Python standard library; NumPy is selected when installed. Material presets are approximate and the simulation assumes constant properties and fixed-temperature edges. The prototype is intended for local use.
+
+The public portfolio version will include measured model accuracy, reference-versus-ML comparison, CPU/GPU benchmarks and a verified design optimization example.
 
 ## Status
 
-The reference solver is implemented and its six numerical tests pass. NumPy acceleration, parameterized heat-source configurations, ML training, GPU benchmarks and visualizations are planned in [ROADMAP.md](ROADMAP.md), which records acceptance criteria and ongoing progress.
+The reference solver, parameterized heat-source configurations and local visualization prototype are implemented. Ten tests pass and the NumPy agreement test is available but was skipped in the initial environment. Browser visual verification, ML training and performance benchmarking are tracked in [ROADMAP.md](ROADMAP.md), which records acceptance criteria and ongoing progress.

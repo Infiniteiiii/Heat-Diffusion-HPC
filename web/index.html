@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Thermal Lab — Heat Diffusion HPC</title>
+  <link rel="stylesheet" href="style.css">
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <header class="topbar"><div class="brand"><span class="brand-icon">◈</span><div><strong>Thermal Lab</strong><small>Heat Diffusion HPC</small></div></div><span class="connection" id="connection">Connecting to solver</span></header>
+  <main>
+    <section class="intro"><div><h1>Heat transfer explorer</h1><p>Configure a heated plate and explore its transient temperature field.</p></div><a href="https://github.com/Infiniteiiii/Heat-Diffusion-HPC" target="_blank" rel="noopener">Source code ↗</a></section>
+    <div class="workspace">
+      <aside class="panel controls">
+        <h2>Configuration</h2>
+        <form id="config">
+          <fieldset><legend>Plate</legend>
+            <label>Material<select name="material"><option value="aluminum">Aluminum</option><option value="copper">Copper</option><option value="steel">Steel</option></select></label>
+            <div class="two"><label>Width (mm)<input name="width" type="number" min="50" max="200" value="100" required></label><label>Height (mm)<input name="height" type="number" min="50" max="200" value="80" required></label></div>
+            <div class="two"><label>Thickness (mm)<input name="thickness" type="number" min="0.5" max="10" step="0.5" value="2" required></label><label>Edge temp (°C)<input name="edge" type="number" min="0" max="80" value="25" required></label></div>
+          </fieldset>
+          <fieldset><legend>Heat source</legend>
+            <label class="range-label">Power <output id="power-value">8 W</output><input type="range" name="power" min="0" max="30" step="0.5" value="8"></label>
+            <label class="range-label">Footprint <output id="sourceSize-value">20%</output><input type="range" name="sourceSize" min="0.08" max="0.25" step="0.01" value="0.20"></label>
+            <label class="range-label">X position <output id="sourceX-value">50%</output><input type="range" name="sourceX" min="0.15" max="0.85" step="0.01" value="0.50"></label>
+            <label class="range-label">Y position <output id="sourceY-value">50%</output><input type="range" name="sourceY" min="0.15" max="0.85" step="0.01" value="0.50"></label>
+          </fieldset>
+          <fieldset><legend>Simulation</legend><div class="two"><label>Duration (s)<input name="duration" type="number" min="0.1" max="60" step="0.1" value="10" required></label><label>Grid<select name="resolution"><option value="21">21 × 21</option><option value="41" selected>41 × 41</option><option value="61">61 × 61</option><option value="81">81 × 81</option></select></label></div></fieldset>
+          <button class="primary" id="run" type="submit">Run simulation <span>→</span></button>
+          <p class="error" role="alert" id="error" hidden></p>
+        </form>
+        <p class="model-note">Thin plate · constant properties · fixed-temperature edges · uniform initial temperature. Material presets are illustrative.</p>
+      </aside>
+      <section class="results" aria-label="Simulation results">
+        <div class="metrics"><div class="panel metric"><span>Peak temperature</span><strong id="peak">—</strong></div><div class="panel metric"><span>Mean temperature</span><strong id="mean">—</strong></div><div class="panel metric"><span>Time elapsed</span><strong id="elapsed">—</strong></div><div class="panel metric"><span>Solver runtime</span><strong id="runtime">—</strong></div></div>
+        <article class="panel visualization"><div class="panel-head"><div><h2>Temperature field</h2><p>Click the map to set a temperature probe.</p></div><div class="segmented" role="group" aria-label="Visualization mode"><button type="button" class="selected" id="view-map" aria-pressed="true">Heat map</button><button type="button" id="view-surface" aria-pressed="false">3D surface</button></div></div>
+          <div class="plot-wrap"><canvas id="thermal" width="900" height="500" aria-label="Temperature field of the plate"></canvas><div class="colorbar"><div class="color-ramp"></div><span id="scale-max">—</span><span id="scale-min">—</span><small>°C</small></div></div>
+          <div class="plot-footer"><span id="probe">Probe —</span><span id="geometry">—</span></div>
+          <div class="timeline"><button id="play" type="button" aria-label="Play animation">▶</button><input id="timeline" type="range" min="0" max="0" value="0" aria-label="Simulation time frame"><span id="timeline-time">0.00 s</span><button id="restart" type="button" aria-label="Restart animation">↺</button></div>
+        </article>
+        <article class="panel history"><div class="panel-head"><div><h2>Thermal response</h2><p>Temperature over the simulated time interval</p></div><div class="legend"><span class="dot peak-dot"></span> Peak <span class="dot mean-dot"></span> Mean <span class="dot probe-dot"></span> Probe</div></div><canvas id="history" width="900" height="220" aria-label="Peak, mean, and probe temperatures over time"></canvas></article>
+        <article class="panel solver-info"><h2>Numerical model</h2><dl><div><dt>Backend</dt><dd id="backend">—</dd></div><div><dt>Time steps</dt><dd id="steps">—</dd></div><div><dt>Time step (s)</dt><dd id="dt">—</dd></div><div><dt>Diffusivity (m²/s)</dt><dd id="diffusivity">—</dd></div><div><dt>Conductivity (W/m·K)</dt><dd id="conductivity">—</dd></div></dl></article>
+      </section>
+    </div>
+  </main>
+</body>
+</html>

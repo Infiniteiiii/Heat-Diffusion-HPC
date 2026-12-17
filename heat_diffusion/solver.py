@@ -1,7 +1,13 @@
 """Explicit finite-difference heat conduction on uniform grids."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from math import ceil, isfinite
+
+
+@dataclass
+class TemperatureFrame:
+    time: float
+    temperatures: list[list[float]]
 
 
 @dataclass
@@ -9,6 +15,7 @@ class SimulationResult:
     temperatures: list[list[float]]
     time_step: float
     steps: int
+    frames: list[TemperatureFrame] = field(default_factory=list)
 
 
 def step_line(temperatures: list[float], ratio: float) -> list[float]:
@@ -36,6 +43,8 @@ def simulate_plate(
     duration: float,
     source_rate: list[list[float]] | None = None,
     max_time_step: float | None = None,
+    snapshot_count: int = 0,
+    backend: str = "python",
 ) -> SimulationResult:
     """Advance a rectangular plate with its initial edge temperatures fixed.
 
@@ -43,6 +52,7 @@ def simulate_plate(
     Grid rows correspond to y and columns to x. Optional source_rate is
     a constant-in-time temperature rise rate (K/s) at each interior node.
     Edge heating is unsupported because the boundary temperatures are fixed.
+    Requested snapshots include the initial and final field when possible.
     """
     rows = len(initial)
     columns = len(initial[0]) if rows else 0
@@ -56,6 +66,10 @@ def simulate_plate(
         raise ValueError("Duration must be finite and nonnegative.")
     if max_time_step is not None and (not isfinite(max_time_step) or max_time_step <= 0):
         raise ValueError("Maximum time step must be finite and positive.")
+    if not isinstance(snapshot_count, int) or snapshot_count < 0 or snapshot_count == 1:
+        raise ValueError("Snapshot count must be zero or at least two.")
+    if backend not in ("python", "numpy"):
+        raise ValueError("Backend must be python or numpy.")
 
     if source_rate is None:
         source_rate = [[0.0] * columns for _ in range(rows)]
@@ -70,7 +84,8 @@ def simulate_plate(
 
     current = [list(map(float, row)) for row in initial]
     if duration == 0:
-        return SimulationResult(current, 0.0, 0)
+        frames = [TemperatureFrame(0, current)] if snapshot_count else []
+        return SimulationResult(current, 0.0, 0, frames)
 
     dx = width / (columns - 1)
     dy = height / (rows - 1)
@@ -82,9 +97,32 @@ def simulate_plate(
     dt = duration / steps
     rx = x_rate * dt
     ry = y_rate * dt
+    count = min(snapshot_count, steps + 1)
+    capture = {round(i * steps / (count - 1)) for i in range(count)} if count else set()
+    frames = [TemperatureFrame(0, [row.copy() for row in current])] if capture else []
+
+    if backend == "numpy":
+        import numpy as np
+
+        array = np.array(current, dtype=np.float64)
+        updated_array = array.copy()
+        heating = np.array(source_rate, dtype=np.float64)[1:-1, 1:-1] * dt
+        for step in range(1, steps + 1):
+            center = array[1:-1, 1:-1]
+            updated_array[1:-1, 1:-1] = (
+                center
+                + rx * (array[1:-1, :-2] - 2 * center + array[1:-1, 2:])
+                + ry * (array[:-2, 1:-1] - 2 * center + array[2:, 1:-1])
+                + heating
+            )
+            array, updated_array = updated_array, array
+            if step in capture:
+                frames.append(TemperatureFrame(step * dt, array.tolist()))
+        return SimulationResult(array.tolist(), dt, steps, frames)
+
     updated = [row.copy() for row in current]
 
-    for _ in range(steps):
+    for step in range(1, steps + 1):
         for y in range(1, rows - 1):
             for x in range(1, columns - 1):
                 center = current[y][x]
@@ -95,5 +133,7 @@ def simulate_plate(
                     + dt * source_rate[y][x]
                 )
         current, updated = updated, current
+        if step in capture:
+            frames.append(TemperatureFrame(step * dt, [row.copy() for row in current]))
 
-    return SimulationResult(current, dt, steps)
+    return SimulationResult(current, dt, steps, frames)

@@ -1,0 +1,64 @@
+.version 7.0
+.target sm_75
+.address_size 64
+
+// One thread per node. Both buffers already contain the fixed edge values.
+.visible .entry diffuse(
+    .param .u64 source, .param .u64 destination, .param .u64 heating,
+    .param .u32 cols, .param .u32 rows, .param .f64 rx, .param .f64 ry
+) {
+    .reg .pred %skip;
+    .reg .u32 %x, %y, %width, %height, %idx, %block, %thread;
+    .reg .u64 %a, %b, %q, %offset, %stride, %above, %below;
+    .reg .f64 %center, %left, %right, %up, %down, %dx, %dy, %wx, %wy, %heat, %result;
+
+    ld.param.u32 %width, [cols];
+    ld.param.u32 %height, [rows];
+    mov.u32 %block, %ctaid.x;
+    mov.u32 %thread, %tid.x;
+    mad.lo.u32 %x, %block, 32, %thread;
+    mov.u32 %block, %ctaid.y;
+    mov.u32 %thread, %tid.y;
+    mad.lo.u32 %y, %block, 8, %thread;
+    add.u32 %x, %x, 1;
+    add.u32 %y, %y, 1;
+    sub.u32 %height, %height, 1;
+    setp.ge.u32 %skip, %y, %height;
+    @%skip ret;
+    sub.u32 %idx, %width, 1;
+    setp.ge.u32 %skip, %x, %idx;
+    @%skip ret;
+
+    mad.lo.u32 %idx, %y, %width, %x;
+    mul.wide.u32 %offset, %idx, 8;
+    mul.wide.u32 %stride, %width, 8;
+    ld.param.u64 %a, [source];
+    ld.param.u64 %b, [destination];
+    ld.param.u64 %q, [heating];
+    add.u64 %a, %a, %offset;
+    add.u64 %b, %b, %offset;
+    add.u64 %q, %q, %offset;
+    sub.u64 %above, %a, %stride;
+    add.u64 %below, %a, %stride;
+    ld.global.f64 %center, [%a];
+    sub.u64 %offset, %a, 8;
+    ld.global.f64 %left, [%offset];
+    ld.global.f64 %right, [%a+8];
+    ld.global.f64 %up, [%above];
+    ld.global.f64 %down, [%below];
+    ld.global.f64 %heat, [%q];
+    ld.param.f64 %wx, [rx];
+    ld.param.f64 %wy, [ry];
+    add.rn.f64 %result, %center, %center;
+    sub.rn.f64 %dx, %left, %result;
+    add.rn.f64 %dx, %dx, %right;
+    sub.rn.f64 %dy, %up, %result;
+    add.rn.f64 %dy, %dy, %down;
+    mul.rn.f64 %dx, %wx, %dx;
+    mul.rn.f64 %dy, %wy, %dy;
+    add.rn.f64 %result, %center, %dx;
+    add.rn.f64 %result, %result, %dy;
+    add.rn.f64 %result, %result, %heat;
+    st.global.f64 [%b], %result;
+    ret;
+}

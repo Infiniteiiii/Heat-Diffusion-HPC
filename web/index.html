@@ -70,7 +70,7 @@
         <article class="panel history"><div class="panel-head"><div><h2>Thermal response</h2><p>Temperature over the simulated time interval</p></div><div class="legend"><span class="dot peak-dot"></span> Peak <span class="dot mean-dot"></span> Mean <span class="dot probe-dot"></span> Probe <span class="dot ml-dot"></span> ML peak</div></div><canvas id="history" width="900" height="220" aria-label="Peak, mean, and probe temperatures over time"></canvas></article>
         <article class="panel comparison">
           <details>
-            <summary>CPU benchmarks and placement study</summary>
+            <summary>CPU and GPU benchmarks and placement study</summary>
             <p>Median over five warm runs for 2 s of simulated heating. These recorded results are separate from the live simulation.</p>
             <table>
               <thead><tr><th>Grid</th><th>Python</th><th>NumPy</th><th>Speedup</th></tr></thead>
@@ -81,6 +81,21 @@
               </tbody>
             </table>
             <p>Four CPU workers completed 24 independent runs in 66 ms versus 224 ms sequentially.</p>
+            <h3>GPU crossover</h3>
+            <p>RTX 5060 Laptop GPU against NumPy, including transfers and synchronization. Smaller grids favor the CPU.</p>
+            <canvas id="scaling" width="900" height="280" aria-label="Median runtime on a logarithmic scale. The CUDA curve crosses below NumPy between 41 and 81 nodes per side. Exact values follow."></canvas>
+            <div class="table-scroll">
+              <table id="gpu-results">
+                <thead><tr><th>Grid</th><th>NumPy</th><th>CUDA</th><th>Speedup</th></tr></thead>
+                <tbody>
+                  <tr><th>21 &times; 21</th><td>0.63 ms</td><td>1.15 ms</td><td>0.55&times;</td></tr>
+                  <tr><th>41 &times; 41</th><td>3.07 ms</td><td>3.72 ms</td><td>0.83&times;</td></tr>
+                  <tr><th>81 &times; 81</th><td>22.95 ms</td><td>11.38 ms</td><td>2.02&times;</td></tr>
+                  <tr><th>161 &times; 161</th><td>218.64 ms</td><td>46.50 ms</td><td>4.70&times;</td></tr>
+                  <tr><th>241 &times; 241</th><td>1122.73 ms</td><td>100.47 ms</td><td>11.17&times;</td></tr>
+                </tbody>
+              </table>
+            </div>
             <h3>Where should the heat source go?</h3>
             <p>For an 8 W source on a 100 &times; 80 mm aluminum plate with fixed 25 &deg;C edges, the network ranked 169 positions. The solver confirmed a minimum at 20% from both edges. After 10 s the peak was 29.26 &deg;C there and 30.84 &deg;C at the center.</p>
           </details>

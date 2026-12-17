@@ -1,5 +1,6 @@
 """Measure CPU latency and steady-state process throughput with matched workloads."""
 
+import argparse
 import json
 import platform
 from concurrent.futures import ProcessPoolExecutor
@@ -29,7 +30,21 @@ def measure(run):
 
 
 def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--cuda", action="store_true", help="Compare CUDA and NumPy on device 0")
+    args = parser.parse_args()
     results = {"cpu": platform.processor(), "numpy": np.__version__, "single": {}, "sweep": {}}
+    if args.cuda:
+        for grid in (21, 41, 81, 161, 241):
+            expected = solve((grid, "numpy", .05))
+            actual = solve((grid, "cuda", .05))
+            np.testing.assert_allclose(expected, actual, atol=1e-10, rtol=0)
+            results["single"][grid] = {
+                backend: measure(lambda: solve((grid, backend, .05)))
+                for backend in ("numpy", "cuda")
+            }
+        print(json.dumps(results, indent=2))
+        return
     for grid in (21, 41, 81):
         reference = solve((grid, "python", .05))
         np.testing.assert_allclose(reference, solve((grid, "numpy", .05)), atol=1e-10, rtol=0)

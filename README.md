@@ -4,6 +4,10 @@ Python simulator for transient heat conduction across a thin plate, with a train
 
 The HPC question is how runtime changes as the grid and the number of simulations grow. I’ll use my first working solver as the reference for every optimization.
 
+## Standalone website
+
+Run `python -m heat_diffusion.export` to build `artifacts/index.html`. Open that file directly or serve it from a static host. The page includes the model, graphics and a double-precision JavaScript solver, so all controls work offline. Rebuild after changing the model or UI. The Python server remains available for reference simulations. The comparison test uses Node.js to check four cases against Python.
+
 ## Quick start
 
 From the repository root, using Python 3.10 or newer:
@@ -81,3 +85,19 @@ The model uses a no-conduction heating estimate, dimensionless diffusion time, s
 | Ridge | 0.090 | 0.129 | 0.263 | 0.651 |
 
 These errors quantify agreement with the simulated peak temperature rise within the sampled domain. Physical measurement accuracy, generalization to other plate sizes and prediction speed remain open questions. See [ROADMAP.md](ROADMAP.md) for remaining milestones.
+
+## CUDA scaling study
+
+Run `python -m heat_diffusion.benchmark --cuda` with NumPy and an NVIDIA driver supporting PTX 7.0 and compute capability 7.5 or newer. The optional backend uses device 0 and compiles the bundled PTX through the CUDA driver. Use `backend="cuda"` in `PlateConfig.simulate` for GPU runs. The interactive website runs on the CPU and displays the recorded GPU measurements.
+
+The RTX 5060 Laptop GPU (driver 621.14) and NumPy 2.3.5 ran the same 2 s aluminum plate problem in float64. Measurements include setup, host-to-device copies, loop execution, synchronization, device-to-host transfer and final conversion. One-time initialization and compilation occurred before timing. Each row gives the median and range over five warm trials in milliseconds. Each final field agreed within 1e-10 K absolute tolerance.
+
+| Grid | NumPy ms | CUDA ms | NumPy time / CUDA time |
+| --- | ---: | ---: | ---: |
+| 21 by 21 | 0.63 (0.63-0.69) | 1.15 (1.14-1.32) | 0.55x |
+| 41 by 41 | 3.07 (3.04-3.19) | 3.72 (3.65-4.07) | 0.83x |
+| 81 by 81 | 22.95 (22.39-23.81) | 11.38 (10.59-12.07) | 2.02x |
+| 161 by 161 | 218.64 (218.45-220.43) | 46.50 (36.79-47.12) | 4.70x |
+| 241 by 241 | 1122.73 (1052.90-1146.57) | 100.47 (89.85-126.15) | 11.17x |
+
+On this workload, the first measured GPU advantage occurred at 81 nodes per side. The smaller grids favored NumPy. The earlier CPU-only results came from a separate run.

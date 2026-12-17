@@ -198,7 +198,8 @@ function render() {
   write("scale-max",decimal(r.scaleMax,1));write("scale-min",decimal(r.scaleMin,1));
   write("geometry",`${r.columns} × ${r.rows} nodes · ${c.width} × ${c.height} mm`);
   if(state.probe){const p=state.probe;write("probe",`Probe (${decimal(p.x*c.width/(r.columns-1),1)}, ${decimal(p.y*c.height/(r.rows-1),1)} mm): ${decimal(frame.field[p.y*r.columns+p.x],2)} °C`);}else write("probe","Probe —");
-  write("backend",r.backend==="numpy"?"NumPy CPU":"Python CPU");write("steps",r.steps.toLocaleString());write("dt",r.dt.toPrecision(4));write("diffusivity",r.diffusivity.toExponential(3));write("conductivity",r.conductivity);
+  write("backend", {browser: "Browser CPU", numpy: "NumPy CPU", python: "Python CPU"}[r.backend]);
+  write("steps",r.steps.toLocaleString());write("dt",r.dt.toPrecision(4));write("diffusivity",r.diffusivity.toExponential(3));write("conductivity",r.conductivity);
   state.view==="map"?plotMap(frame):plotSurface(frame);
   plotHistory();
 }
@@ -217,8 +218,16 @@ async function run(event){
   button.disabled=true;button.textContent="Simulating…";$("error").hidden=true;
   write("connection","Computing temperature field");$("connection").classList.remove("ready");
   try{
-    const response=await fetch("/api/simulate",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(config)});
-    const result=await response.json();if(!response.ok)throw new Error(result.error||"Simulation failed.");
+    let result;
+    if (typeof thermalBundle !== "undefined") {
+      result = portableSimulation(config, thermalBundle);
+    } else {
+      const response = await fetch("/api/simulate", {
+        method: "POST", headers: {"Content-Type":"application/json"}, body: JSON.stringify(config)
+      });
+      result = await response.json();
+      if (!response.ok) throw new Error(result.error || "Simulation failed.");
+    }
     state.config=config;state.result=result;state.frame=result.frames.length-1;
     write("ml-time", decimal(result.inferenceSeconds * 1000, 2) + " ms");
     write("ml-count", result.frames.length + " peak estimates");
@@ -261,4 +270,43 @@ form.addEventListener("input",updateSliders);form.addEventListener("submit",run)
 $("play").addEventListener("click",play);$("restart").addEventListener("click",()=>{stop();state.frame=0;render();});
 $("timeline").addEventListener("input",event=>{stop();state.frame=Number(event.target.value);render();});
 $("view-map").addEventListener("click",()=>setView("map"));$("view-surface").addEventListener("click",()=>setView("surface"));
-updateSliders();run();
+function plotScaling() {
+  const chart = $("scaling");
+  const ctx = chart.getContext("2d");
+  const records = Array.from($("gpu-results").tBodies[0].rows, row =>
+    Array.from(row.cells, cell => parseFloat(cell.textContent)));
+  const x = nodes => 100 + (nodes - 21) * 3.4;
+  const y = ms => 220 - Math.log10(ms) * 53;
+  ctx.font = "16px Segoe UI";
+  ctx.lineWidth = 1;
+  ctx.fillStyle = "#b7c6d9";
+  ctx.textAlign = "right";
+  for (const ms of [1, 10, 100, 1000]) {
+    ctx.strokeStyle = "#304359";
+    ctx.beginPath();
+    ctx.moveTo(85, y(ms));
+    ctx.lineTo(864, y(ms));
+    ctx.stroke();
+    ctx.fillText(ms + " ms", 77, y(ms) + 5);
+  }
+  ctx.textAlign = "center";
+  for (const [nodes] of records) ctx.fillText(nodes, x(nodes), 258);
+  ctx.fillText("Nodes per side", 470, 277);
+  for (const [column, label, color] of [[1, "NumPy", "#8cb8ff"], [2, "CUDA", "#52d9ca"]]) {
+    ctx.strokeStyle = ctx.fillStyle = color;
+    ctx.fillText(label, 40 + column * 95, 28);
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    for (const record of records) ctx.lineTo(x(record[0]), y(record[column]));
+    ctx.stroke();
+    for (const record of records) {
+      ctx.beginPath();
+      ctx.arc(x(record[0]), y(record[column]), 5, 0, 2 * Math.PI);
+      ctx.fill();
+    }
+  }
+}
+
+plotScaling();
+updateSliders();
+run();

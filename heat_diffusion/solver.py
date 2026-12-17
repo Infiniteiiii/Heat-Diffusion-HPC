@@ -68,8 +68,8 @@ def simulate_plate(
         raise ValueError("Maximum time step must be finite and positive.")
     if not isinstance(snapshot_count, int) or snapshot_count < 0 or snapshot_count == 1:
         raise ValueError("Snapshot count must be zero or at least two.")
-    if backend not in ("python", "numpy"):
-        raise ValueError("Backend must be python or numpy.")
+    if backend not in ("python", "numpy", "cuda"):
+        raise ValueError("Backend must be python, numpy or cuda.")
 
     if source_rate is None:
         source_rate = [[0.0] * columns for _ in range(rows)]
@@ -100,6 +100,10 @@ def simulate_plate(
     count = min(snapshot_count, steps + 1)
     capture = {round(i * steps / (count - 1)) for i in range(count)} if count else set()
     frames = [TemperatureFrame(0, [row.copy() for row in current])] if capture else []
+
+    if backend == "cuda":
+        from .cuda import advance
+        return advance(current, source_rate, dt, steps, rx, ry, capture, frames)
 
     if backend == "numpy":
         import numpy as np

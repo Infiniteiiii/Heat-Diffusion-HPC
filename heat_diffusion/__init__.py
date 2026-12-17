@@ -1,0 +1,1 @@
+"""Reference thermal diffusion simulation."""

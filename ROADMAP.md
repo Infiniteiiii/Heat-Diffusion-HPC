@@ -1,0 +1,67 @@
+# Heat Diffusion HPC and ML — project roadmap
+
+## Objective
+
+Build a reproducible scientific ML project for predicting transient thermal response of a thin plate with localized electronic heat sources. A verified finite-difference solver supplies simulation data; an ML surrogate predicts temperature rise, and a CPU/GPU study establishes the cost of generating that data. The primary portfolio result is a measured error-versus-latency comparison for unseen thermal configurations.
+
+### Target application and scope
+
+- Model a rectangular, homogeneous thin plate with through-thickness temperature assumed uniform, constant material properties, in-plane conduction, fixed edge temperatures, and prescribed internal heating. Start with a single rectangular source; add explicit convection only after the conduction baseline is verified.
+- Predict temperature rise above the reference ambient and peak temperature at a specified elapsed time. The stretch target is a spatial temperature field on a fixed normalized grid, allowing hotspot localization and thermal design comparisons.
+- Use SI units (m, s, W, kg, J, K; temperature differences in K). Absolute temperatures may be entered in Celsius consistently for this linear model.
+- Treat simulated results as numerical evidence within these assumptions. Experimental validation requires measured data and is outside the initial scope.
+
+## Technical plan
+
+The full plate model satisfies
+
+    dT/dt = alpha * (d²T/dx² + d²T/dy²) + S(x,y)
+    alpha = k / (rho * cp)
+    S = q'' / (rho * cp * thickness)
+
+where `S` is a prescribed temperature-rise rate in K/s and `q''` is the power per unit plate area in W/m². Use a uniform rectangular grid and explicit centered spatial differences. For the reference solver, preserve fixed edge values, update from the previous time step, and choose `dt` so `alpha * dt * (1/dx² + 1/dy²) <= 1/2`. Shorten the time step to end exactly at the requested physical time. The default reference safety factor is 0.9.
+
+For parameterized electronics heating, rasterize the source by area overlap with grid control volumes and normalize the resulting weights so total source power is conserved. Keep sources inside the interior region. Report grid resolution and time-step policy alongside results. Later consider a semi-implicit solver if explicit time stepping becomes a dominant constraint.
+
+## Milestones and acceptance criteria
+
+| ID | Milestone | Evidence required to mark complete | Status |
+| --- | --- | --- | --- |
+| M0 | Establish scope and repo | README, this roadmap, reproducible run instructions for implemented features | Complete |
+| M1 | Reference CPU solver | Hand-checked 1D step; 2D fixed-boundary diffusion with source-rate grid; tests for symmetry, uniform field, known mode, stability, and exact physical end time | Complete |
+| M2 | Thermal configurations and NumPy solver | Typed physical configuration, localized source power mapping, deterministic inputs, field/peak outputs, grid-convergence study and reference agreement within stated tolerances; plots of transient heating | Pending |
+| M3 | Dataset and baseline ML | Reproducible configuration-level sampling and split manifest; train-only preprocessing; constant, linear/ridge and tree-based regressors evaluated on held-out source/material/cooling/time combinations | Pending |
+| M4 | Neural surrogate | Train and compare a small MLP against M3 baselines; if warranted, train a spatial-field surrogate; report MAE, RMSE, worst-case and percentile errors, and per-case inference latency | Pending |
+| M5 | HPC benchmarks | Benchmark NumPy, optional compiled CPU kernels, multiprocessing for independent scenarios, and GPU computation if a compatible CUDA runtime is available; verify outputs and publish measured scaling curves | Pending |
+| M6 | Portfolio release | End-to-end CLI or lightweight interactive demo, example configurations, benchmark tables, representative thermal maps, reproducible model artifacts or training instructions, results and limitations in README | Pending |
+
+Prioritize M2–M4 before expanding beyond the single-source plate. M5 can proceed incrementally as soon as an optimized solver exists. Any GPU claim must be supported by an actual run.
+
+## Dataset and ML methodology
+
+- A configuration includes plate geometry and thickness, conductivity, density, heat capacity, edge temperature, source position and dimensions, power, initial temperature and time. Use plausible, documented ranges for a compact electronics-cooling test case. Start with a small pilot to establish cost and coverage, then increase to thousands of unique configurations if feasible.
+- Store input values, solver version, grid resolution, time step, output peak temperature and field (when required), split assignments and random seed. Include a manifest and data-generation command; keep large regenerable datasets out of Git.
+- Hold out complete physical configurations, including every time snapshot from a given run. Use grouped train/validation/test splits so a run cannot appear in multiple partitions. Reserve separately defined out-of-distribution groups for extrapolation tests; fit feature scaling on training only.
+- Compare a training-set mean, a simple physical or linear baseline, a nonlinear tree-based regressor and an MLP. Predict peak temperature rise first. If learning a field, derive its peak from the predicted field and measure field MAE and hotspot-localization error. Use the same held-out cases in all comparisons.
+- Record MAE and RMSE in K, absolute error percentiles, maximum error, model size, inference latency for single cases and batches, and speedup relative to a converged numerical reference. Document training and generation time separately. Publish actual values even when the neural model underperforms another baseline.
+- For thermal design, demonstrate a bounded search over source placements or cooling settings with the chosen surrogate and re-run the numerical solver on the selected designs to check feasibility and ranking.
+
+## HPC methodology
+
+- Measure sequential Python and NumPy on common grids, then compare process-parallel parameter sweeps and a GPU backend at larger grid and batch sizes. Consider Numba if compatible with the environment; prefer a small dependency set.
+- Match physical input, precision, grid, number of time steps and saved outputs. Validate each backend against the trusted reference before measuring speed. Perform warm-up, multiple timed trials, and report median and spread as well as device, CPU, software versions, worker count, and data-transfer policy.
+- For GPU measurements, synchronize before ending timers and report end-to-end latency (including host/device transfers) alongside kernel timing when available. Report CPU-to-GPU crossover and memory limits only from measured results. Separate single-simulation acceleration from throughput of independent parameter sweeps.
+
+## Development conventions
+
+- Keep the reference implementation dependency-free. Introduce NumPy and Matplotlib at M2, scikit-learn at M3, and an appropriate GPU/ML framework after checking local compatibility. Use a project virtual environment and pin the working environment for reproducibility.
+- `heat_diffusion/` contains importable physics, dataset, modeling and benchmarking modules as they are implemented. `tests/` contains focused numerical checks. Add experiment configurations and reports only when needed. Keep raw generated data, virtual environments and model caches out of Git.
+- Each completed milestone should have a runnable command, verification results, and a clear description of what actually works. Update this roadmap and README when changing scope or completing a milestone.
+- Resume claims follow evidence: record implemented methods and measured results as they are verified. Distinguish simulations from physical experiments, and planned features from completed work.
+
+## Progress log
+
+- Initial repository: README and project idea.
+- M0/M1: implemented `step_line`, `simulate_plate`, and a runnable cooling demo. All six tests passed on Python 3.14.6 using `python -m unittest discover -s tests -v`. The 11 by 11 demonstration cooled from 100.00 °C to 27.81 °C in four 0.25 s steps. This is an illustrative initial condition, not a measured device temperature.
+- Environment: Python 3.14.6 was available through its installed executable; the Windows Store alias did not launch in the development session. NumPy, scikit-learn, PyTorch and Matplotlib were not installed in that interpreter at the initial check. Use a repo-local virtual environment and verify supported package/interpreter versions for subsequent milestones.
+- Next: implement physical plate/source configuration and a matching NumPy backend (M2), then generate a pilot dataset and train the first regression baselines (M3).

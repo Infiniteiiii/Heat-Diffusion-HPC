@@ -1,20 +1,27 @@
 # Heat Diffusion Simulator
 
-I’m building a Python simulator for heat spreading across a thin plate. The first 2D demo will show a hot spot cooling over time. Later, I’ll vary the heat source or edge cooling and compare how the plate responds.
+Python simulator for transient heat conduction across a thin plate, with a planned machine learning surrogate for rapid thermal prediction. The reference implementation simulates a hot spot cooling over time or a prescribed heat source with fixed edge temperatures. The intended application is electronics thermal design.
 
 The HPC question is how runtime changes as the grid and the number of simulations grow. I’ll use my first working solver as the reference for every optimization.
 
-## First milestone
+## Quick start
 
-Simulate heat diffusion along a line with five temperature values. Start with a hot center and keep the two ends at fixed temperatures. Write a loop that computes each new interior temperature from the previous step, using a separate list for the updated values. Check the first step by hand and verify that the result stays symmetric.
+From the repository root, using Python 3.10 or newer:
+
+```sh
+python -m heat_diffusion
+python -m unittest discover -s tests -v
+```
+
+The reference solver uses the Python standard library. The demo runs a one-second simulation on an 11 by 11 grid with fixed 20 °C edges and a 100 °C initial center point. It prints the initial and final peak temperatures. The tests check the hand-calculated 1D update, 2D symmetry and cooling, stability, the exact discrete sine mode, prescribed heating, and time stepping.
 
 ## Roadmap
 
-1. **Build a reference solver.** Extend the 1D script to a 2D plate using explicit finite differences. Document the grid spacing, time step, and boundary conditions. Check that a uniform plate stays uniform when its edges are held at the same temperature.
-2. **Vectorize with NumPy.** Update the interior grid using array operations. Verify that it matches the reference solver within a documented tolerance. Benchmark both solvers on the same grids, with the same initial conditions and step counts.
-3. **Parallelize a parameter sweep.** Run independent plate simulations across CPU processes. Measure total runtime and speedup at different worker counts. Report when process overhead outweighs the savings.
-4. **Try GPU computing.** Once the CPU benchmarks are in place, test a GPU version for large single grids or batches. Report end-to-end time, including data transfers, and compare against the optimized CPU baseline.
-5. **Train an ML surrogate.** Use solver runs to train a small model that predicts peak plate temperature at a fixed time from heat-source and cooling settings. Hold out entire configurations, compare against a simple baseline, and report both prediction error and inference time.
+1. **Build a reference solver.** Implemented 1D and 2D explicit finite differences with fixed boundary temperatures, prescribed 2D source rates and stable time steps.
+2. **Parameterize and vectorize.** Add physical material and heat-source settings, update the interior grid using NumPy, and verify agreement with the reference solver.
+3. **Build the dataset and train regression baselines.** Generate deterministic simulations, hold out entire configurations, and predict peak temperature rise from design parameters and elapsed time.
+4. **Train a neural surrogate.** Compare a small MLP and, if warranted, a spatial temperature-field model against the regression baselines. Report prediction error and inference time.
+5. **Benchmark CPU and GPU computing.** Compare sequential and parallel CPU performance with a compatible GPU backend, including transfer costs and numerical agreement.
 
 ## Planned demo
 
@@ -22,4 +29,4 @@ An animation of the plate cooling, a table comparing solver runtimes, and a shor
 
 ## Status
 
-Planning. The first milestone uses Python lists and loops.
+The reference solver is implemented and its six numerical tests pass. NumPy acceleration, parameterized heat-source configurations, ML training, GPU benchmarks and visualizations are planned in [ROADMAP.md](ROADMAP.md), which records acceptance criteria and ongoing progress.

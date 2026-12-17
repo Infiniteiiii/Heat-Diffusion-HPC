@@ -9,6 +9,7 @@ from pathlib import Path
 from time import perf_counter
 
 from .plate import HeatSource, MATERIALS, PlateConfig
+from .surrogate import load_model, outside_domain, predict
 
 
 WEB_ROOT = Path(__file__).resolve().parents[1] / "web"
@@ -56,7 +57,15 @@ def run_simulation(payload: dict) -> dict:
         frames.append({"time": frame.time, "peak": max(values), "minimum": min(values),
                        "mean": weighted_sum / (resolution - 1)**2,
                        "field": [round(v, 5) for v in values]})
-    return {"rows": resolution, "columns": resolution, "steps": result.steps,
+    report = load_model()["report"]
+    start = perf_counter()
+    predictions = [predict(payload, frame["time"]) for frame in frames]
+    inference = perf_counter() - start
+    for frame, prediction in zip(frames, predictions):
+        frame["prediction"] = prediction
+        frame["outsideDomain"] = outside_domain(payload, frame["time"])
+    return {"report": report, "inferenceSeconds": inference,
+            "rows": resolution, "columns": resolution, "steps": result.steps,
             "dt": result.time_step, "solverSeconds": elapsed, "backend": backend,
             "diffusivity": plate.material.diffusivity, "conductivity": plate.material.conductivity,
             "density": plate.material.density, "heatCapacity": plate.material.heat_capacity,

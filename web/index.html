@@ -39,7 +39,52 @@
           <div class="plot-footer"><span id="probe">Probe —</span><span id="geometry">—</span></div>
           <div class="timeline"><button id="play" type="button" aria-label="Play animation">▶</button><input id="timeline" type="range" min="0" max="0" value="0" aria-label="Simulation time frame"><span id="timeline-time">0.00 s</span><button id="restart" type="button" aria-label="Restart animation">↺</button></div>
         </article>
-        <article class="panel history"><div class="panel-head"><div><h2>Thermal response</h2><p>Temperature over the simulated time interval</p></div><div class="legend"><span class="dot peak-dot"></span> Peak <span class="dot mean-dot"></span> Mean <span class="dot probe-dot"></span> Probe</div></div><canvas id="history" width="900" height="220" aria-label="Peak, mean, and probe temperatures over time"></canvas></article>
+        <article class="panel comparison">
+          <div class="panel-head">
+            <h2>Neural peak prediction</h2>
+            <span id="ml-domain"></span>
+          </div>
+          <div class="prediction">
+            <div>Predicted peak<strong id="ml-peak">-</strong></div>
+            <div>Absolute error<strong id="ml-error">-</strong></div>
+            <div>Inference time<strong id="ml-time">-</strong><span id="ml-count"></span></div>
+          </div>
+          <p>Training grid 41 &times; 41. The solver supplies the full field. The network estimates the peak at each time.</p>
+          <details>
+            <summary>Compare models on held-out simulations</summary>
+            <div class="table-scroll">
+              <table>
+                <thead><tr><th>Model</th><th>MAE (K)</th><th>95th percentile (K)</th><th>Wide plate MAE (K)</th></tr></thead>
+                <tbody>
+                  <tr data-model="mean"><th>Training mean</th><td></td><td></td><td></td></tr>
+                  <tr data-model="adiabatic"><th>Adiabatic</th><td></td><td></td><td></td></tr>
+                  <tr data-model="ridge"><th>Ridge</th><td></td><td></td><td></td></tr>
+                  <tr data-model="tree"><th>Regression tree</th><td></td><td></td><td></td></tr>
+                  <tr data-model="mlp"><th>Neural network</th><td></td><td></td><td></td></tr>
+                </tbody>
+              </table>
+            </div>
+            <p>150 test plates and 100 extra-wide plates, each sampled at four times. MAE is the mean absolute error against simulated peaks.</p>
+          </details>
+        </article>
+        <article class="panel history"><div class="panel-head"><div><h2>Thermal response</h2><p>Temperature over the simulated time interval</p></div><div class="legend"><span class="dot peak-dot"></span> Peak <span class="dot mean-dot"></span> Mean <span class="dot probe-dot"></span> Probe <span class="dot ml-dot"></span> ML peak</div></div><canvas id="history" width="900" height="220" aria-label="Peak, mean, and probe temperatures over time"></canvas></article>
+        <article class="panel comparison">
+          <details>
+            <summary>CPU benchmarks and placement study</summary>
+            <p>Median over five warm runs for 2 s of simulated heating. These recorded results are separate from the live simulation.</p>
+            <table>
+              <thead><tr><th>Grid</th><th>Python</th><th>NumPy</th><th>Speedup</th></tr></thead>
+              <tbody>
+                <tr><th>21 &times; 21</th><td>2.60 ms</td><td>0.59 ms</td><td>4.4&times;</td></tr>
+                <tr><th>41 &times; 41</th><td>33.09 ms</td><td>2.89 ms</td><td>11.5&times;</td></tr>
+                <tr><th>81 &times; 81</th><td>527.56 ms</td><td>21.66 ms</td><td>24.4&times;</td></tr>
+              </tbody>
+            </table>
+            <p>Four CPU workers completed 24 independent runs in 66 ms versus 224 ms sequentially.</p>
+            <h3>Where should the heat source go?</h3>
+            <p>For an 8 W source on a 100 &times; 80 mm aluminum plate with fixed 25 &deg;C edges, the network ranked 169 positions. The solver confirmed a minimum at 20% from both edges. After 10 s the peak was 29.26 &deg;C there and 30.84 &deg;C at the center.</p>
+          </details>
+        </article>
         <article class="panel solver-info"><h2>Numerical model</h2><dl><div><dt>Backend</dt><dd id="backend">—</dd></div><div><dt>Time steps</dt><dd id="steps">—</dd></div><div><dt>Time step (s)</dt><dd id="dt">—</dd></div><div><dt>Diffusivity (m²/s)</dt><dd id="diffusivity">—</dd></div><div><dt>Conductivity (W/m·K)</dt><dd id="conductivity">—</dd></div></dl></article>
       </section>
     </div>

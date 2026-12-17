@@ -63,6 +63,14 @@ class PlateTests(unittest.TestCase):
         self.assertEqual(len(result["frames"][-1]["field"]), 21**2)
         self.assertGreater(result["scaleMax"], 25)
         self.assertAlmostEqual(result["frames"][-1]["time"], 1)
+        self.assertEqual(result["frames"][0]["prediction"], 25)
+        self.assertGreater(result["frames"][-1]["prediction"], 25)
+        self.assertEqual(result["frames"][-1]["outsideDomain"], [])
+        self.assertEqual(result["report"]["grid"], 41)
+        wide = run_simulation({**payload, "width": 180})
+        self.assertIn("width", wide["frames"][-1]["outsideDomain"])
+        cold = run_simulation({**payload, "power": 0})
+        self.assertTrue(all(frame["prediction"] == 25 for frame in cold["frames"]))
         with self.assertRaises(ValueError):
             run_simulation({**payload, "resolution": 100})
         with self.assertRaises(ValueError):

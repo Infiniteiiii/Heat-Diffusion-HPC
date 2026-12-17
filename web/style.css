@@ -543,3 +543,36 @@ input[type=range]:hover::-moz-range-thumb, input[type=range]:active::-moz-range-
 @media (prefers-reduced-motion: reduce) {
   button, input[type=range] { transition: none !important; }
 }
+
+.comparison { padding: 18px; min-width: 0; }
+.ml-dot { background: #d5a5ff; }
+.legend { flex-wrap: wrap; }
+#ml-domain { font-size: 12px; color: var(--accent); }
+#ml-domain.warning { color: var(--orange); }
+.prediction {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px 10%;
+  margin: 12px 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+.prediction strong {
+  display: block;
+  color: var(--text);
+  font-size: 22px;
+  font-variant-numeric: tabular-nums;
+}
+#ml-peak, [data-model="mlp"] { color: #d5a5ff; }
+.comparison summary { cursor: pointer; color: var(--accent); font-size: 13px; margin-top: 16px; }
+.table-scroll { overflow-x: auto; }
+.comparison table {
+  border-collapse: collapse;
+  width: 100%;
+  margin: 12px 0;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.comparison th, .comparison td { padding: 9px; border-bottom: 1px solid var(--border); }
+.comparison th:first-child { text-align: left; }

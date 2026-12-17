@@ -169,7 +169,7 @@ function plotSurface(frame) {
 function plotHistory() {
   const ctx=history.getContext("2d"), {frames,scaleMin,scaleMax,columns}=state.result;
   const w=history.width,h=history.height,left=60,right=w-18,top=14,bottom=h-32;
-  const range=Math.max(scaleMax-scaleMin,1), duration=frames.at(-1).time;
+  const range=Math.max(scaleMax-scaleMin,1,...frames.map(f=>f.prediction-scaleMin)), duration=frames.at(-1).time;
   const xp=t=>left+t/duration*(right-left),yp=v=>bottom-(v-scaleMin)/range*(bottom-top);
   ctx.clearRect(0,0,w,h);ctx.font="13px Segoe UI";ctx.fillStyle="#91a3bd";ctx.strokeStyle="#2d4057";ctx.lineWidth=1;
   for(let i=0;i<=4;i++){const v=scaleMin+range*i/4,y=yp(v);ctx.beginPath();ctx.moveTo(left,y);ctx.lineTo(right,y);ctx.stroke();ctx.textAlign="right";ctx.fillText(`${decimal(v,1)}°`,left-8,y+4);}
@@ -177,12 +177,21 @@ function plotHistory() {
   function series(get,color){ctx.strokeStyle=color;ctx.lineWidth=2.5;ctx.beginPath();frames.forEach((f,i)=>{const x=xp(f.time),y=yp(get(f));i?ctx.lineTo(x,y):ctx.moveTo(x,y);});ctx.stroke();}
   series(f=>f.peak,"#ffb05b");series(f=>f.mean,"#8cb8ff");
   if(state.probe)series(f=>f.field[state.probe.y*columns+state.probe.x],"#52d9ca");
+  ctx.setLineDash([8, 5]);
+  series(f => f.prediction, "#d5a5ff");
+  ctx.setLineDash([]);
   ctx.strokeStyle="#dce6f5";ctx.setLineDash([4,5]);ctx.beginPath();ctx.moveTo(xp(frames[state.frame].time),top);ctx.lineTo(xp(frames[state.frame].time),bottom);ctx.stroke();ctx.setLineDash([]);
 }
 
 function render() {
   if(!state.result)return;
   const r=state.result,c=state.config,frame=r.frames[state.frame];
+  write("ml-peak", decimal(frame.prediction) + " °C");
+  write("ml-error", decimal(Math.abs(frame.peak - frame.prediction), 3) + " K");
+  write("ml-domain", frame.outsideDomain.length
+    ? "Outside training range (" + frame.outsideDomain.join(", ") + ")"
+    : "Within input ranges");
+  $("ml-domain").classList.toggle("warning", frame.outsideDomain.length > 0);
   write("peak",`${decimal(frame.peak,1)} °C`);write("mean",`${decimal(frame.mean,1)} °C`);
   write("elapsed",`${decimal(frame.time)} s`);write("runtime",`${decimal(r.solverSeconds*1000,0)} ms`);
   write("timeline-time",`${decimal(frame.time)} s`);$("timeline").value=state.frame;fillTrack($("timeline"));
@@ -211,6 +220,15 @@ async function run(event){
     const response=await fetch("/api/simulate",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(config)});
     const result=await response.json();if(!response.ok)throw new Error(result.error||"Simulation failed.");
     state.config=config;state.result=result;state.frame=result.frames.length-1;
+    write("ml-time", decimal(result.inferenceSeconds * 1000, 2) + " ms");
+    write("ml-count", result.frames.length + " peak estimates");
+    for (const row of document.querySelectorAll("[data-model]")) {
+      const model = row.dataset.model;
+      const scores = result.report.scores;
+      row.cells[1].textContent = decimal(scores.test[model].mae, 3);
+      row.cells[2].textContent = decimal(scores.test[model].p95, 3);
+      row.cells[3].textContent = decimal(scores.wide[model].mae, 3);
+    }
     state.probe={x:Math.round(config.sourceX*(result.columns-1)),y:Math.round(config.sourceY*(result.rows-1))};
     $("timeline").max=result.frames.length-1;render();write("connection","Solver ready");$("connection").classList.add("ready");
   }catch(error){write("error",error.message);$("error").hidden=false;write("connection","Simulation unavailable");}

@@ -22,11 +22,41 @@ Try clicking a point on the heat map and pressing play. The probe tracks that po
 
 For a single file you can open offline, run `python -m heat_diffusion.export` and open `artifacts/index.html`. This version runs the simulation and neural network in your browser.
 
+## How it works
+
+The project starts with the two-dimensional heat equation. The plate is divided into a grid, and at each time step the finite-difference solver updates the temperature of a point based on its neighbours and the heat being supplied. Repeating this calculation gives the temperature field over time.
+
+The same solver provides the training data for the machine learning models and a reference for checking whether a faster implementation still gives the right answer.
+
+```mermaid
+flowchart TD
+    A[Heat equation] --> B[Finite-difference solver]
+    B --> C[Python reference and NumPy solver]
+    C --> D[CPU multiprocessing]
+    C --> E[CUDA GPU solver]
+    C --> F["4,400 simulated observations"]
+    F --> G[Physics-based features]
+    G --> H[Train and compare ML models]
+    H --> I[Neural network surrogate]
+    I --> J[Rank heat-source positions]
+    J --> K[Verify with the simulator]
+    D --> L[Performance benchmarks]
+    E --> L
+    C --> M[Interactive Thermal Lab]
+    I --> M
+    K --> M
+    L --> M
+```
+
+In the browser, you can change the plate dimensions, material, power and source position, watch the temperature field evolve in 2D or as a rotatable 3D surface, and compare the neural network's peak estimate with the simulated result. The network predicts a single temperature rather than the whole field, which makes it useful for screening design alternatives before running a more detailed simulation.
+
 ## Can the network pick a good location?
 
 The simulator answers a detailed question about one design. When comparing many designs, I often only need one number from each run, the peak temperature. I trained a small neural network to estimate that number from the plate, material, heat source and elapsed time.
 
 I used 1,100 simulated configurations and sampled each one at four times. I kept all four readings from a plate together so the network could never see an early snapshot in training and get tested on a later snapshot of the same run.
+
+The model also uses features based on the physics, such as how far heat can diffuse over a given time and how close the source is to a cooled edge. These help describe why otherwise similar plates can reach different temperatures.
 
 On 150 held-out configurations, the network's mean absolute error was **0.038 °C**. A regression tree averaged 0.120 °C and ridge regression averaged 0.137 °C. On a separate set of 100 plates wider than any in training, the network averaged 0.053 °C.
 
@@ -36,11 +66,23 @@ The placement experiment gave me a way to check whether those errors mattered. I
 
 I started with a Python loop so I could check each temperature update by hand. I then implemented the same calculation in NumPy and wrote a CUDA kernel that updates the interior of the plate in parallel.
 
+At 81 × 81, NumPy was **24.4× faster** than the Python reference. Running 24 independent simulations across four CPU processes was **3.39× faster** than running them in sequence, excluding the time to start the processes. This is useful when generating training data or comparing a series of designs.
+
 On my RTX 5060 Laptop GPU, NumPy won on the two smallest grids. CUDA first pulled ahead at 81 × 81. At 241 × 241, the same two seconds of simulated heating took **1.12 seconds with NumPy and 100 milliseconds with CUDA**, an 11.17× speedup including data transfers. I checked that the final temperatures agreed across all five grid sizes.
 
 ## What the model assumes
 
 The plate has one material, a uniform temperature through its thickness and fixed edge temperatures. The heat source is rectangular and supplies constant power. The model leaves out airflow, contact resistance and changes in material properties with temperature. All reported prediction errors measure agreement with the numerical solver. I haven't tested the model against physical hardware.
+
+## Technology stack
+
+| Area | Tools |
+| --- | --- |
+| Physics and computation | Python, NumPy, finite differences |
+| High-performance computing | CPU multiprocessing, NVIDIA CUDA, custom PTX kernel |
+| Machine learning | NumPy, SciPy, ridge regression, regression tree, neural network |
+| Interactive visualization | HTML, CSS, JavaScript, Canvas |
+| Software and validation | Python HTTP server, JSON API, unittest, Node.js solver checks |
 
 ## Reproduce the results
 

@@ -3,6 +3,7 @@
 import argparse
 import importlib.util
 import json
+from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from math import isfinite
 from pathlib import Path
@@ -13,6 +14,45 @@ from .surrogate import load_model, outside_domain, predict
 
 
 WEB_ROOT = Path(__file__).resolve().parents[1] / "web"
+
+
+def compare_fields(payload, plate, source, duration, target):
+    if (plate.rows != 41 or plate.width != .1 or plate.height != .08 or plate.thickness != .002
+            or not 1 <= duration <= 15 or not 2 <= source.power <= 16):
+        return {"note": "Use a 100 x 80 x 2 mm plate, 41 x 41 grid, 2-16 W and 1-15 s for field prediction."}
+    if not importlib.util.find_spec("numpy"):
+        return {"note": "Install NumPy in the server environment to compare full fields."}
+    import numpy as np
+    from .fields import CHECKPOINT, FIT
+    from . import spectral
+    rows = np.array([[list(MATERIALS).index(payload["material"]), payload["sourceX"],
+                      payload["sourceY"],payload["sourceSize"],source.power,duration]])
+    rates = np.array([plate.source_field(source)])
+    from . import modal_net
+    models = {}
+    if modal_net.ONNX.exists() and importlib.util.find_spec("onnxruntime"):
+        models["Modal neural network (ONNX)"] = modal_net.infer
+    elif modal_net.WEIGHTS.exists():
+        models["Modal neural network"] = modal_net.predict
+    if FIT.exists():
+        models["Spectral regression"] = spectral.predict
+    if importlib.util.find_spec("torch"):
+        for variant, label in [("", "PyTorch U-Net"), ("physics", "Physics-informed U-Net"),
+                               ("tuned", "Optuna U-Net")]:
+            path = CHECKPOINT.parent / variant / CHECKPOINT.name
+            if path.is_file():
+                from . import neural
+                models[label] = partial(neural.predict, path=path)
+    if not models:
+        return {"note": "Train a field model to enable this comparison."}
+    outputs = {}
+    for name, predict_field in models.items():
+        start = perf_counter()
+        field = predict_field(rows,rates)+plate.edge_temperature
+        elapsed = perf_counter()-start
+        outputs[name] = dict(field=field.ravel().round(6).tolist(),seconds=elapsed,
+                             **spectral.metrics(field,np.asarray(target)[None]))
+    return {"models": outputs}
 
 
 def run_simulation(payload: dict) -> dict:
@@ -64,7 +104,8 @@ def run_simulation(payload: dict) -> dict:
     for frame, prediction in zip(frames, predictions):
         frame["prediction"] = prediction
         frame["outsideDomain"] = outside_domain(payload, frame["time"])
-    return {"report": report, "inferenceSeconds": inference,
+    return {"comparison": compare_fields(payload,plate,source,duration,result.temperatures),
+            "report": report, "inferenceSeconds": inference,
             "rows": resolution, "columns": resolution, "steps": result.steps,
             "dt": result.time_step, "solverSeconds": elapsed, "backend": backend,
             "diffusivity": plate.material.diffusivity, "conductivity": plate.material.conductivity,

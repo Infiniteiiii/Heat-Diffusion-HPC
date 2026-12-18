@@ -10,7 +10,10 @@ from .web import WEB_ROOT
 
 
 def build():
-    bundle = dict(materials={name: asdict(m) for name, m in MATERIALS.items()},
+    data = WEB_ROOT.parent / "data"
+    fields = {name: json.loads((data / filename).read_text()) for name,filename in (
+        ("Modal neural network","modal_net.json"), ("Spectral regression","spectral.json"))}
+    bundle = dict(fields=fields, materials={name: asdict(m) for name, m in MATERIALS.items()},
                   limits=LIMITS, model=load_model())
     html = (WEB_ROOT / "index.html").read_text(encoding="utf8")
     styles = (WEB_ROOT / "style.css").read_text(encoding="utf8")

@@ -8,6 +8,10 @@ I built Thermal Lab to explore that question on a thin aluminum plate. You can m
 
 For this experiment, I kept the power at 8 W and held all four edges at 25 °C. Moving the source from the center toward a corner lowered the peak by **1.58 °C after ten seconds**. Heat had a shorter path to two cooled edges. That last detail matters. A different cooling arrangement could change which position works best.
 
+## Full-field machine learning
+
+The local and offline demos compare full temperature maps from a trained modal neural network and spectral regression with the solver. The local server supports ONNX Runtime inference and a NumPy fallback. On 1,000 held-out cases for the fixed 100 by 80 by 2 mm plate, the mean absolute field error was 0.00124 K. I trained three PyTorch U-Net variants on an RTX 5060 Laptop GPU and compared their validation curves, including a heat-equation penalty and an Optuna search. [View the recorded GPU results](docs/field-models.md#gpu-experiments). [See the experiment, limitations and training commands](docs/field-models.md).
+
 ## Try it yourself
 
 Download or clone this repository. The demo runs with Python 3.10 or newer and includes the trained model. On Windows, double-click **start-lab.cmd**. You can also run this command from the project folder.

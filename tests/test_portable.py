@@ -27,6 +27,17 @@ class PortableTests(unittest.TestCase):
         for case, actual in zip(cases, portable, strict=True):
             expected = run_simulation(case)
             self.assertEqual(expected["steps"], actual["steps"])
+            if "models" in expected["comparison"]:
+                for name, result in expected["comparison"]["models"].items():
+                    key = name.removesuffix(" (ONNX)")
+                    if key.endswith("U-Net"):
+                        continue
+                    browser = actual["comparison"]["models"][key]
+                    self.assertLess(max(abs(a-b) for a,b in zip(
+                        result["field"],browser["field"],strict=True)),.001)
+                    self.assertAlmostEqual(browser["mae"],result["mae"],places=4)
+            elif case["resolution"] != 41:
+                self.assertIn("note",actual["comparison"])
             for ref, frame in zip(expected["frames"], actual["frames"], strict=True):
                 for key in ("time", "peak", "mean", "minimum", "prediction"):
                     self.assertAlmostEqual(ref[key], frame[key], places=9)

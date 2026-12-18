@@ -8,8 +8,7 @@ const state = { result: null, config: null, frame: 0, view: "map", probe: null, 
 const palette = [[20,40,93],[35,107,181],[24,166,157],[233,205,76],[240,123,50],[189,38,61],[255,242,206]];
 const decimal = (value, digits=2) => Number(value).toFixed(digits);
 
-function color(value) {
-  const {scaleMin, scaleMax} = state.result;
+function color(value, {scaleMin, scaleMax} = state.result) {
   const position = Math.max(0, Math.min(1, (value-scaleMin)/Math.max(scaleMax-scaleMin, 1e-9))) * (palette.length-1);
   const i = Math.min(palette.length-2, Math.floor(position));
   return palette[i].map((channel,j) => Math.round(channel+(palette[i+1][j]-channel)*(position-i)));
@@ -228,7 +227,7 @@ async function run(event){
       result = await response.json();
       if (!response.ok) throw new Error(result.error || "Simulation failed.");
     }
-    state.config=config;state.result=result;state.frame=result.frames.length-1;
+    state.config=config;state.result=result;showFieldComparison(result);state.frame=result.frames.length-1;
     write("ml-time", decimal(result.inferenceSeconds * 1000, 2) + " ms");
     write("ml-count", result.frames.length + " peak estimates");
     for (const row of document.querySelectorAll("[data-model]")) {
@@ -310,3 +309,49 @@ function plotScaling() {
 plotScaling();
 updateSliders();
 run();
+
+function showFieldComparison(result) {
+  const comparison = result.comparison;
+  $("field-lab").hidden = !comparison;
+  if (!comparison) return;
+  const selector = $("field-model");
+  selector.hidden = $("field-output").hidden = !comparison.models;
+  if (!comparison.models) {
+    write("field-caption", comparison.note);
+    return;
+  }
+  const names = Object.keys(comparison.models);
+  const previous = selector.value;
+  selector.replaceChildren(...names.map(name => new Option(name, name)));
+  if (names.includes(previous)) selector.value = previous;
+  selector.hidden = names.length === 1;
+  const last = result.frames[result.frames.length - 1];
+  function draw(id, data, low, high) {
+    const canvas = $(id);
+    canvas.width = result.columns;
+    canvas.height = result.rows;
+    const ctx = canvas.getContext("2d");
+    data.forEach((v, i) => {
+      const channels = color(v, {scaleMin:low,scaleMax:high});
+      ctx.fillStyle = "rgb(" + channels.join(",") + ")";
+      ctx.fillRect(i % result.columns, result.rows - 1 - Math.floor(i / result.columns), 1, 1);
+    });
+  }
+  selector.onchange = () => {
+    const model = comparison.models[selector.value];
+    const low = Math.min(...last.field,...model.field);
+    const high = Math.max(...last.field,...model.field);
+    const errors = model.field.map((v,i) => Math.abs(v-last.field[i]));
+    const maxError = Math.max(...errors);
+    draw("reference-map",last.field,low,high);
+    draw("predicted-map",model.field,low,high);
+    draw("error-map",errors,0,maxError);
+    write("field-caption",selector.value + " at " + decimal(last.time) + " s (final frame)");
+    write("map-range","Blue to white · Both fields " + decimal(low) + "–" + decimal(high)
+      + " °C · Error 0–" + decimal(maxError,4) + " K");
+    write("field-mae",decimal(model.mae,4)+" K");
+    write("field-peak",decimal(model.peak_mae,4)+" K");
+    write("field-time",decimal(model.seconds*1000,2)+" ms");
+  };
+  selector.onchange();
+}

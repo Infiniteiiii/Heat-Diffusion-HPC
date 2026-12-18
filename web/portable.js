@@ -82,7 +82,56 @@ function portableSimulation(c, bundle) {
     const t = frame.time;
     frame.outsideDomain = t > 12 || (t > 0 && t < 0.5) ? [...outside, "time"] : outside;
   }
-  return {frames, rows: n, columns: n, dt, steps, diffusivity, conductivity: material.conductivity,
+  return {comparison: comparePortable(c,bundle,heat,dt,diffusivity,frames[frames.length-1]), frames, rows: n, columns: n, dt, steps, diffusivity, conductivity: material.conductivity,
     scaleMin: Math.min(...frames.map(f => f.minimum)), scaleMax: Math.max(...frames.map(f => f.peak)),
     solverSeconds: (solved - start) / 1000, inferenceSeconds, backend: "browser", report: bundle.model.report};
+}
+
+// Evaluate independent final-field estimates from the heating rate.
+// Only the error calculation reads the numerical solution.
+function comparePortable(c, bundle, heat, dt, alpha, reference) {
+  if (c.resolution !== 41 || c.width !== 100 || c.height !== 80 ||
+      c.thickness !== 2 || c.power < 2 || c.power > 16 || c.duration < 1 || c.duration > 15)
+    return {note:"Use a 100 × 80 × 2 mm plate, 41 × 41 grid, 2–16 W and 1–15 s for field prediction."};
+  const models = {};
+  for (const [name, model] of Object.entries(bundle.fields)) {
+    const start = performance.now();
+    const n = 39;
+    const matrix = () => new Float64Array(n*n);
+    const basis = matrix(), input = matrix(), lambda = new Float64Array(n);
+    for (let i=0;i<n;i++) {
+      lambda[i] = 4*Math.sin(Math.PI*(i+1)/80)**2;
+      for (let j=0;j<n;j++) {
+        basis[i*n+j] = Math.sin(Math.PI*(i+1)*(j+1)/40)/Math.sqrt(20);
+        input[i*n+j] = heat[(i+1)*41+j+1]*c.duration/dt;
+      }
+    }
+    function transform(data) {
+      const tmp = matrix(), out = matrix();
+      for (let i=0;i<n;i++) for (let k=0;k<n;k++) for (let j=0;j<n;j++)
+        tmp[i*n+j] += basis[i*n+k]*data[k*n+j];
+      for (let i=0;i<n;i++) for (let k=0;k<n;k++) for (let j=0;j<n;j++)
+        out[i*n+j] += tmp[i*n+k]*basis[k*n+j];
+      return out;
+    }
+    const modes = transform(input);
+    for (let i=0;i<n;i++) for (let j=0;j<n;j++) {
+      const z = Math.log1p(alpha*c.duration*(lambda[i]/.002**2+lambda[j]/.0025**2));
+      let gain = model.bias;
+      if (model.knots) {
+        const u = z/model.knots[1], k = Math.min(Math.floor(u), model.knots.length-2);
+        gain = model.gains[k]+(u-k)*(model.gains[k+1]-model.gains[k]);
+      } else {
+        for (let h=0;h<model.w.length;h++)
+          gain += model.v[h]*Math.tanh(model.w[h]*z+model.b[h]);
+      }
+      modes[i*n+j] *= gain;
+    }
+    const interior = transform(modes), field = Array(41*41).fill(c.edge);
+    for (let i=0;i<n;i++) for (let j=0;j<n;j++) field[(i+1)*41+j+1] += interior[i*n+j];
+    const seconds = (performance.now()-start)/1000;
+    const mae = field.reduce((sum,v,i)=>sum+Math.abs(v-reference.field[i]),0)/field.length;
+    models[name] = {field,seconds,mae,peak_mae:Math.abs(Math.max(...field)-reference.peak)};
+  }
+  return {models};
 }

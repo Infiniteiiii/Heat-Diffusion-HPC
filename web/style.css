@@ -576,3 +576,10 @@ input[type=range]:hover::-moz-range-thumb, input[type=range]:active::-moz-range-
 }
 .comparison th, .comparison td { padding: 9px; border-bottom: 1px solid var(--border); }
 .comparison th:first-child { text-align: left; }
+
+.maps {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.maps figure {margin:0;text-align:center;font-size:13px}
+.maps canvas {width:100%;height:auto;aspect-ratio:5/4;border-radius:6px;margin-bottom:6px}
+#field-model {width:auto}
+#field-lab p {color:var(--muted);font-size:13px;line-height:1.5;margin:12px 0}
+@media(max-width:560px){.maps {gap:6px}.maps figure {font-size:11px}}
